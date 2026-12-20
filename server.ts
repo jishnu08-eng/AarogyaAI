@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -874,11 +875,40 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (!isProd) {
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: !disableHmr,
+        ws: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+
+    // In Vite 8, /@vite/client is still injected and connects to port 24678 even when
+    // server.hmr and server.ws are false. Keep all exported client helpers (updateStyle,
+    // removeStyle, createHotContext, etc.) intact, but skip the dead WebSocket connect.
+    if (disableHmr) {
+      app.get('/@vite/client', async (req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest(req.originalUrl);
+          if (!transformed) return next();
+          const patchedCode = transformed.code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* Vite WebSocket connection disabled when DISABLE_HMR=true */',
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          return res.send(patchedCode);
+        } catch (err) {
+          return next(err);
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
@@ -888,7 +918,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`AarogyaAI server running on http://0.0.0.0:${PORT}`);
   });
 }
