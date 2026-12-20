@@ -1,0 +1,547 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validation Helpers
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'fullName', 'onboardingCompleted',
+        'dataProcessingConsent', 'aiContextConsent', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'fullName', 'dateOfBirth', 'biologicalSex',
+        'heightCm', 'weightKg', 'emergencyContact', 'allergies',
+        'existingConditions', 'currentMedications', 'onboardingCompleted',
+        'dataProcessingConsent', 'aiContextConsent', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && data.fullName is string && data.fullName.size() <= 120
+      && (!('dateOfBirth' in data) || (data.dateOfBirth is string && data.dateOfBirth.size() <= 32))
+      && (!('biologicalSex' in data) || (data.biologicalSex is string && data.biologicalSex.size() <= 32))
+      && (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 0 && data.heightCm <= 300))
+      && (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 500))
+      && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 160))
+      && (!('allergies' in data) || (data.allergies is string && data.allergies.size() <= 500))
+      && (!('existingConditions' in data) || (data.existingConditions is string && data.existingConditions.size() <= 500))
+      && (!('currentMedications' in data) || (data.currentMedications is string && data.currentMedications.size() <= 500))
+      && data.onboardingCompleted is bool
+      && data.dataProcessingConsent is bool
+      && data.aiContextConsent is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalReport(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'reportName', 'reportType', 'reportDate', 'analysisStatus', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'reportName', 'reportType', 'reportDate', 'fileName',
+        'analysisStatus', 'aiSummary', 'importantFindings', 'biomarkers', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.reportName is string && data.reportName.size() >= 1 && data.reportName.size() <= 180
+      && data.reportType is string && data.reportType.size() >= 1 && data.reportType.size() <= 64
+      && data.reportDate is string && data.reportDate.size() >= 1 && data.reportDate.size() <= 32
+      && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 200))
+      && data.analysisStatus in ['completed', 'demo', 'pending', 'error']
+      && (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 4000))
+      && (!('importantFindings' in data) || (data.importantFindings is string && data.importantFindings.size() <= 2000))
+      && (!('biomarkers' in data) || (data.biomarkers is list && data.biomarkers.size() <= 80 && (data.biomarkers.size() == 0 || data.biomarkers[0] is map)))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidXrayRecord(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'title', 'bodyRegion', 'bodySide', 'analysisMode', 'analysisStatus', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'title', 'bodyRegion', 'bodySide', 'analysisMode', 'analysisStatus',
+        'observationSummary', 'suspectedLocation', 'uncertaintyNote', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+      && data.bodyRegion is string && data.bodyRegion.size() >= 1 && data.bodyRegion.size() <= 64
+      && data.bodySide in ['left', 'right', 'center', 'bilateral']
+      && data.analysisMode in ['demo', 'experimental_ai']
+      && data.analysisStatus in ['completed', 'demo', 'pending', 'error']
+      && (!('observationSummary' in data) || (data.observationSummary is string && data.observationSummary.size() <= 3000))
+      && (!('suspectedLocation' in data) || (data.suspectedLocation is string && data.suspectedLocation.size() <= 200))
+      && (!('uncertaintyNote' in data) || (data.uncertaintyNote is string && data.uncertaintyNote.size() <= 600))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidHealthObservation(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'bodyRegionId', 'observation', 'severityLabel', 'observationDate', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'bodyRegionId', 'observation', 'severityLabel', 'observationDate', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.bodyRegionId is string && data.bodyRegionId.size() >= 1 && data.bodyRegionId.size() <= 64
+      && data.observation is string && data.observation.size() >= 1 && data.observation.size() <= 1000
+      && data.severityLabel in ['green', 'yellow', 'orange', 'red']
+      && data.observationDate is string && data.observationDate.size() >= 1 && data.observationDate.size() <= 32
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSymptomRecord(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'symptoms', 'bodyRegion', 'duration', 'severity', 'emergencyFlagged', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'symptoms', 'bodyRegion', 'duration', 'severity',
+        'frequency', 'additionalSymptoms', 'modifiers', 'emergencyFlagged', 'aiResponse', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.symptoms is string && data.symptoms.size() >= 1 && data.symptoms.size() <= 1000
+      && data.bodyRegion is string && data.bodyRegion.size() >= 1 && data.bodyRegion.size() <= 64
+      && data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 120
+      && data.severity is string && data.severity.size() >= 1 && data.severity.size() <= 32
+      && (!('frequency' in data) || (data.frequency is string && data.frequency.size() <= 64))
+      && (!('additionalSymptoms' in data) || (data.additionalSymptoms is string && data.additionalSymptoms.size() <= 500))
+      && (!('modifiers' in data) || (data.modifiers is string && data.modifiers.size() <= 500))
+      && data.emergencyFlagged is bool
+      && (!('aiResponse' in data) || (data.aiResponse is string && data.aiResponse.size() <= 4000))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMedicalHistoryItem(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'recordType', 'title', 'recordDetails', 'recordDate', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'recordType', 'title', 'recordDetails', 'numericValue', 'unit', 'recordDate', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.recordType in ['allergy', 'condition', 'medication', 'measurement', 'observation']
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+      && data.recordDetails is string && data.recordDetails.size() <= 1500
+      && (!('numericValue' in data) || data.numericValue is number)
+      && (!('unit' in data) || (data.unit is string && data.unit.size() <= 32))
+      && data.recordDate is string && data.recordDate.size() >= 1 && data.recordDate.size() <= 32
+      && data.createdAt is timestamp;
+    }
+
+    function isValidChatSession(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'title', 'includePersonalContext', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'title', 'includePersonalContext', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+      && data.includePersonalContext is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId, sessionId) {
+      return data.keys().hasAll([
+        'userId', 'sessionId', 'role', 'message', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'sessionId', 'role', 'message', 'citations', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.sessionId == sessionId
+      && data.role in ['user', 'assistant']
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 6000
+      && (!('citations' in data) || (data.citations is list && data.citations.size() <= 20 && (data.citations.size() == 0 || data.citations[0] is map)))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMedicationItem(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'schedule', 'active', 'createdAt'])
+      && data.keys().hasOnly([
+        'userId', 'name', 'dosage', 'schedule', 'timeOfDay', 'active',
+        'notes', 'instructions', 'lastTakenAt', 'takenSlotKeys', 'createdAt'
+      ])
+      && data.userId == userId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+      && (!('dosage' in data) || (data.dosage is string && data.dosage.size() <= 80))
+      && data.schedule is string && data.schedule.size() >= 1 && data.schedule.size() <= 120
+      && (!('timeOfDay' in data) || (data.timeOfDay is string && data.timeOfDay.size() <= 60))
+      && data.active is bool
+      && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+      && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 400))
+      && (!('lastTakenAt' in data) || (data.lastTakenAt is string && data.lastTakenAt.size() <= 40))
+      && (!('takenSlotKeys' in data) || (data.takenSlotKeys is list && data.takenSlotKeys.size() <= 14 && (data.takenSlotKeys.size() == 0 || (data.takenSlotKeys[0] is string && data.takenSlotKeys[0].size() <= 32))))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAppointmentItem(data, userId) {
+      return data.keys().hasAll(['userId', 'doctorName', 'appointmentDate', 'status', 'createdAt'])
+      && data.keys().hasOnly(['userId', 'doctorName', 'specialty', 'facility', 'appointmentDate', 'status', 'notes', 'createdAt'])
+      && data.userId == userId
+      && data.doctorName is string && data.doctorName.size() >= 1 && data.doctorName.size() <= 140
+      && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 100))
+      && (!('facility' in data) || (data.facility is string && data.facility.size() <= 180))
+      && data.appointmentDate is string && data.appointmentDate.size() >= 1 && data.appointmentDate.size() <= 40
+      && data.status in ['scheduled', 'completed', 'cancelled']
+      && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidFunctionalAssessment(data, userId) {
+      return data.keys().hasAll(['userId', 'assessmentData', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['userId', 'assessmentData', 'completedAt', 'createdAt', 'updatedAt'])
+      && data.userId == userId
+      && data.assessmentData is map
+      && data.assessmentData.keys().size() <= 35
+      && ('consentGiven' in data.assessmentData && data.assessmentData.consentGiven is bool)
+      && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFunctionalRoadmap(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'roadmapTitle', 'roadmapSummary', 'versionNumber',
+        'status', 'disclaimer', 'stages', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'roadmapTitle', 'roadmapSummary', 'versionNumber', 'status',
+        'sourceFingerprint', 'changeSummary', 'disclaimer', 'stages',
+        'focusDomains', 'lifestylePlan', 'professionalEvalNotes', 'progressPlan',
+        'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && data.roadmapTitle is string && data.roadmapTitle.size() >= 1 && data.roadmapTitle.size() <= 200
+      && data.roadmapSummary is string && data.roadmapSummary.size() >= 1 && data.roadmapSummary.size() <= 4000
+      && data.versionNumber is number && data.versionNumber >= 1 && data.versionNumber <= 500
+      && data.status in ['active', 'archived']
+      && (!('sourceFingerprint' in data) || (data.sourceFingerprint is string && data.sourceFingerprint.size() <= 120))
+      && (!('changeSummary' in data) || (data.changeSummary is string && data.changeSummary.size() <= 1500))
+      && data.disclaimer is string && data.disclaimer.size() <= 1000
+      && data.stages is list && data.stages.size() <= 10 && (data.stages.size() == 0 || data.stages[0] is map)
+      && (!('focusDomains' in data) || (data.focusDomains is list && data.focusDomains.size() <= 12 && (data.focusDomains.size() == 0 || data.focusDomains[0] is string)))
+      && (!('lifestylePlan' in data) || (data.lifestylePlan is map && data.lifestylePlan.keys().size() <= 10))
+      && (!('professionalEvalNotes' in data) || (data.professionalEvalNotes is list && data.professionalEvalNotes.size() <= 20 && (data.professionalEvalNotes.size() == 0 || data.professionalEvalNotes[0] is string)))
+      && (!('progressPlan' in data) || (data.progressPlan is list && data.progressPlan.size() <= 20 && (data.progressPlan.size() == 0 || data.progressPlan[0] is string)))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFunctionalTask(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'roadmapId', 'taskTitle', 'healthDomain',
+        'schedule', 'completionStatus', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'roadmapId', 'taskTitle', 'taskDescription',
+        'healthDomain', 'schedule', 'completionStatus', 'completedAt', 'createdAt'
+      ])
+      && data.userId == userId
+      && isValidId(data.roadmapId)
+      && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 180
+      && (!('taskDescription' in data) || (data.taskDescription is string && data.taskDescription.size() <= 600))
+      && data.healthDomain is string && data.healthDomain.size() >= 1 && data.healthDomain.size() <= 80
+      && data.schedule in ['daily', 'weekly']
+      && data.completionStatus in ['pending', 'completed']
+      && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidFunctionalDomain(data, userId) {
+      return data.keys().hasAll(['userId', 'domainName', 'focusStatus', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly([
+        'userId', 'domainName', 'observations', 'reportedConcerns',
+        'reportFindings', 'lifestyleFactors', 'educationalOverview',
+        'evidenceInformedConsiderations', 'areasForAssessment',
+        'doctorQuestions', 'focusStatus', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && data.domainName is string && data.domainName.size() >= 1 && data.domainName.size() <= 100
+      && (!('observations' in data) || (data.observations is string && data.observations.size() <= 2000))
+      && (!('reportedConcerns' in data) || (data.reportedConcerns is list && data.reportedConcerns.size() <= 20 && (data.reportedConcerns.size() == 0 || data.reportedConcerns[0] is string)))
+      && (!('reportFindings' in data) || (data.reportFindings is list && data.reportFindings.size() <= 20 && (data.reportFindings.size() == 0 || data.reportFindings[0] is string)))
+      && (!('lifestyleFactors' in data) || (data.lifestyleFactors is list && data.lifestyleFactors.size() <= 20 && (data.lifestyleFactors.size() == 0 || data.lifestyleFactors[0] is string)))
+      && (!('educationalOverview' in data) || (data.educationalOverview is string && data.educationalOverview.size() <= 1200))
+      && (!('evidenceInformedConsiderations' in data) || (data.evidenceInformedConsiderations is list && data.evidenceInformedConsiderations.size() <= 20 && (data.evidenceInformedConsiderations.size() == 0 || data.evidenceInformedConsiderations[0] is string)))
+      && (!('areasForAssessment' in data) || (data.areasForAssessment is list && data.areasForAssessment.size() <= 20 && (data.areasForAssessment.size() == 0 || data.areasForAssessment[0] is string)))
+      && (!('doctorQuestions' in data) || (data.doctorQuestions is list && data.doctorQuestions.size() <= 20 && (data.doctorQuestions.size() == 0 || data.doctorQuestions[0] is string)))
+      && data.focusStatus in ['on_track', 'focus', 'needs_review', 'insufficient_data']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // User Profile Document
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'dateOfBirth', 'biologicalSex', 'heightCm', 'weightKg',
+          'emergencyContact', 'allergies', 'existingConditions', 'currentMedications',
+          'onboardingCompleted', 'dataProcessingConsent', 'aiContextConsent', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /medical_reports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(reportId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(reportId)
+          && isValidMedicalReport(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(reportId)
+          && isValidMedicalReport(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'reportName', 'reportType', 'reportDate', 'analysisStatus', 'aiSummary', 'importantFindings', 'biomarkers'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(reportId);
+      }
+
+      match /xray_records/{xrayId} {
+        allow get: if isOwner(userId) && isValidId(xrayId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(xrayId)
+          && isValidXrayRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(xrayId)
+          && isValidXrayRecord(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'bodyRegion', 'bodySide', 'analysisStatus', 'observationSummary', 'suspectedLocation', 'uncertaintyNote'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(xrayId);
+      }
+
+      match /health_observations/{observationId} {
+        allow get: if isOwner(userId) && isValidId(observationId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(observationId)
+          && isValidHealthObservation(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(observationId)
+          && isValidHealthObservation(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'observation', 'severityLabel', 'observationDate'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(observationId);
+      }
+
+      match /symptom_records/{symptomId} {
+        allow get: if isOwner(userId) && isValidId(symptomId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(symptomId)
+          && isValidSymptomRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(symptomId);
+      }
+
+      match /medical_history/{historyId} {
+        allow get: if isOwner(userId) && isValidId(historyId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(historyId)
+          && isValidMedicalHistoryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(historyId)
+          && isValidMedicalHistoryItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'recordDetails', 'numericValue', 'unit', 'recordDate'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(historyId);
+      }
+
+      match /chat_sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(sessionId)
+          && isValidChatSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(sessionId)
+          && isValidChatSession(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'includePersonalContext', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+          allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+          allow create: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isValidChatMessage(incoming(), userId, sessionId)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/chat_sessions/$(sessionId));
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+        }
+      }
+
+      match /medications/{medicationId} {
+        allow get: if isOwner(userId) && isValidId(medicationId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(medicationId)
+          && isValidMedicationItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(medicationId)
+          && isValidMedicationItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'dosage', 'schedule', 'timeOfDay', 'active',
+            'notes', 'instructions', 'lastTakenAt', 'takenSlotKeys'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(medicationId);
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isOwner(userId) && isValidId(appointmentId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(appointmentId)
+          && isValidAppointmentItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(appointmentId)
+          && isValidAppointmentItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'doctorName', 'specialty', 'facility', 'appointmentDate', 'status', 'notes'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(appointmentId);
+      }
+
+      match /functional_assessments/{assessmentId} {
+        allow get: if isOwner(userId) && isValidId(assessmentId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(assessmentId)
+          && isValidFunctionalAssessment(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(assessmentId)
+          && isValidFunctionalAssessment(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'assessmentData', 'completedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(assessmentId);
+      }
+
+      match /functional_roadmaps/{roadmapId} {
+        allow get: if isOwner(userId) && isValidId(roadmapId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(roadmapId)
+          && isValidFunctionalRoadmap(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(roadmapId)
+          && isValidFunctionalRoadmap(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'stages', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(roadmapId);
+      }
+
+      match /functional_roadmap_tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(taskId)
+          && isValidFunctionalTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(taskId)
+          && isValidFunctionalTask(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().roadmapId == existing().roadmapId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'completionStatus', 'completedAt', 'taskTitle', 'taskDescription'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /functional_health_domains/{domainId} {
+        allow get: if isOwner(userId) && isValidId(domainId);
+        allow list: if isVerified() && request.auth.uid == userId && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(domainId)
+          && isValidFunctionalDomain(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isOwner(userId) && isValidId(domainId)
+          && isValidFunctionalDomain(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().domainName == existing().domainName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'observations', 'reportedConcerns', 'reportFindings', 'lifestyleFactors',
+            'educationalOverview', 'evidenceInformedConsiderations', 'areasForAssessment',
+            'doctorQuestions', 'focusStatus', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(domainId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AarogyaAI",
+  "description": "Your Health. Understood Better. AI-powered personal healthcare intelligence with interactive 3D anatomy, medical report analysis, X-ray mapping, symptom triage, and grounded medical research.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

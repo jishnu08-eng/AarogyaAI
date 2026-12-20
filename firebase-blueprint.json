@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's personal health profile and consent preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "dateOfBirth": { "type": "string", "maxLength": 32 },
+        "biologicalSex": { "type": "string", "maxLength": 32 },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "emergencyContact": { "type": "string", "maxLength": 160 },
+        "allergies": { "type": "string", "maxLength": 500 },
+        "existingConditions": { "type": "string", "maxLength": 500 },
+        "currentMedications": { "type": "string", "maxLength": 500 },
+        "onboardingCompleted": { "type": "boolean" },
+        "dataProcessingConsent": { "type": "boolean" },
+        "aiContextConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "onboardingCompleted", "dataProcessingConsent", "aiContextConsent", "createdAt", "updatedAt"]
+    },
+    "MedicalReport": {
+      "title": "MedicalReport",
+      "description": "Uploaded medical report metadata and extracted biomarker analysis.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "reportType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "reportDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "analysisStatus": { "type": "string", "enum": ["completed", "demo", "pending", "error"] },
+        "aiSummary": { "type": "string", "maxLength": 4000 },
+        "importantFindings": { "type": "string", "maxLength": 2000 },
+        "biomarkers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reportName", "reportType", "reportDate", "analysisStatus", "createdAt"]
+    },
+    "XrayRecord": {
+      "title": "XrayRecord",
+      "description": "Uploaded or sample X-ray record linked to a 3D anatomical region.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bodyRegion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "bodySide": { "type": "string", "enum": ["left", "right", "center", "bilateral"] },
+        "analysisMode": { "type": "string", "enum": ["demo", "experimental_ai"] },
+        "analysisStatus": { "type": "string", "enum": ["completed", "demo", "pending", "error"] },
+        "observationSummary": { "type": "string", "maxLength": 3000 },
+        "suspectedLocation": { "type": "string", "maxLength": 200 },
+        "uncertaintyNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "bodyRegion", "bodySide", "analysisMode", "analysisStatus", "createdAt"]
+    },
+    "HealthObservation": {
+      "title": "HealthObservation",
+      "description": "User-recorded observation attached to a specific 3D anatomical region.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bodyRegionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "observation": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "severityLabel": { "type": "string", "enum": ["green", "yellow", "orange", "red"] },
+        "observationDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bodyRegionId", "observation", "severityLabel", "observationDate", "createdAt"]
+    },
+    "SymptomRecord": {
+      "title": "SymptomRecord",
+      "description": "Interactive 7-step symptom check entry and informational guidance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symptoms": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "bodyRegion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "severity": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "frequency": { "type": "string", "maxLength": 64 },
+        "additionalSymptoms": { "type": "string", "maxLength": 500 },
+        "modifiers": { "type": "string", "maxLength": 500 },
+        "emergencyFlagged": { "type": "boolean" },
+        "aiResponse": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "symptoms", "bodyRegion", "duration", "severity", "emergencyFlagged", "createdAt"]
+    },
+    "MedicalHistoryItem": {
+      "title": "MedicalHistoryItem",
+      "description": "Longitudinal medical history entry (allergy, condition, medication, measurement, or note).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["allergy", "condition", "medication", "measurement", "observation"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "recordDetails": { "type": "string", "maxLength": 1500 },
+        "numericValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "recordDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recordType", "title", "recordDetails", "recordDate", "createdAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "AI Healthcare Assistant conversation thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "includePersonalContext": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "includePersonalContext", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside an AI Healthcare Assistant chat session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "citations": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sessionId", "role", "message", "createdAt"]
+    },
+    "MedicationItem": {
+      "title": "MedicationItem",
+      "description": "User-managed medication schedule entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "dosage": { "type": "string", "maxLength": 80 },
+        "schedule": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "timeOfDay": { "type": "string", "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "instructions": { "type": "string", "maxLength": 400 },
+        "lastTakenAt": { "type": "string", "maxLength": 40 },
+        "takenSlotKeys": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "schedule", "active", "createdAt"]
+    },
+    "AppointmentItem": {
+      "title": "AppointmentItem",
+      "description": "Personal appointment log (manual record keeping).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "specialty": { "type": "string", "maxLength": 100 },
+        "facility": { "type": "string", "maxLength": 180 },
+        "appointmentDate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "doctorName", "appointmentDate", "status", "createdAt"]
+    },
+    "FunctionalAssessment": {
+      "title": "FunctionalAssessment",
+      "description": "Personalized functional medicine intake assessment linked to authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assessmentData": { "type": "object" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assessmentData", "createdAt", "updatedAt"]
+    },
+    "FunctionalRoadmap": {
+      "title": "FunctionalRoadmap",
+      "description": "Versioned personalized functional medicine roadmap generated for the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "roadmapSummary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "versionNumber": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "sourceFingerprint": { "type": "string", "maxLength": 120 },
+        "changeSummary": { "type": "string", "maxLength": 1500 },
+        "disclaimer": { "type": "string", "maxLength": 1000 },
+        "stages": { "type": "array" },
+        "focusDomains": { "type": "array" },
+        "lifestylePlan": { "type": "object" },
+        "professionalEvalNotes": { "type": "array" },
+        "progressPlan": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roadmapTitle", "roadmapSummary", "versionNumber", "status", "disclaimer", "stages", "createdAt", "updatedAt"]
+    },
+    "FunctionalRoadmapTask": {
+      "title": "FunctionalRoadmapTask",
+      "description": "Daily or weekly action plan task linked to a functional medicine roadmap.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roadmapId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "taskDescription": { "type": "string", "maxLength": 600 },
+        "healthDomain": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "schedule": { "type": "string", "enum": ["daily", "weekly"] },
+        "completionStatus": { "type": "string", "enum": ["pending", "completed"] },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roadmapId", "taskTitle", "healthDomain", "schedule", "completionStatus", "createdAt"]
+    },
+    "FunctionalHealthDomain": {
+      "title": "FunctionalHealthDomain",
+      "description": "Per-domain functional health notes, findings, and clinician discussion points.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "domainName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "observations": { "type": "string", "maxLength": 2000 },
+        "reportedConcerns": { "type": "array" },
+        "reportFindings": { "type": "array" },
+        "lifestyleFactors": { "type": "array" },
+        "educationalOverview": { "type": "string", "maxLength": 1200 },
+        "evidenceInformedConsiderations": { "type": "array" },
+        "areasForAssessment": { "type": "array" },
+        "doctorQuestions": { "type": "array" },
+        "focusStatus": { "type": "string", "enum": ["on_track", "focus", "needs_review", "insufficient_data"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "domainName", "focusStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user health profile and consent settings."
+    },
+    "/users/{userId}/medical_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MedicalReport" },
+      "description": "User's medical reports and extracted biomarker tables."
+    },
+    "/users/{userId}/xray_records/{xrayId}": {
+      "schema": { "$ref": "#/entities/XrayRecord" },
+      "description": "User's X-ray imaging records and body region mappings."
+    },
+    "/users/{userId}/health_observations/{observationId}": {
+      "schema": { "$ref": "#/entities/HealthObservation" },
+      "description": "User's anatomical region observations and severity labels."
+    },
+    "/users/{userId}/symptom_records/{symptomId}": {
+      "schema": { "$ref": "#/entities/SymptomRecord" },
+      "description": "User's recorded symptom check histories."
+    },
+    "/users/{userId}/medical_history/{historyId}": {
+      "schema": { "$ref": "#/entities/MedicalHistoryItem" },
+      "description": "User's allergies, conditions, medications, and measurements."
+    },
+    "/users/{userId}/chat_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "User's AI Healthcare Assistant sessions."
+    },
+    "/users/{userId}/chat_sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's AI assistant chat session."
+    },
+    "/users/{userId}/medications/{medicationId}": {
+      "schema": { "$ref": "#/entities/MedicationItem" },
+      "description": "User's personal medication schedule tracker."
+    },
+    "/users/{userId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/AppointmentItem" },
+      "description": "User's manually recorded healthcare appointments."
+    },
+    "/users/{userId}/functional_assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/FunctionalAssessment" },
+      "description": "User's functional medicine intake assessment records."
+    },
+    "/users/{userId}/functional_roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/FunctionalRoadmap" },
+      "description": "User's versioned personalized functional health roadmaps."
+    },
+    "/users/{userId}/functional_roadmap_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/FunctionalRoadmapTask" },
+      "description": "User's daily and weekly functional medicine action plan tasks."
+    },
+    "/users/{userId}/functional_health_domains/{domainId}": {
+      "schema": { "$ref": "#/entities/FunctionalHealthDomain" },
+      "description": "User's 10 functional health domain profiles and notes."
+    }
+  }
+}
