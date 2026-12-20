@@ -181,7 +181,7 @@ Before setting up the project, ensure you have:
 Clone the repository:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/jishnu08-eng/AarogyaAI.git
 ```
 
 Navigate to the project directory:
