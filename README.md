@@ -203,9 +203,9 @@ Create a `.env` file in the project root and configure the environment variables
 Example:
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_ANON_KEY=your_supabase_anon_key
+GEMINI_API_KEY=AQ.Ab8RN6Ig2eTdZe9NMTADA0D-HILSqih3IVgOLa-HtD64--KgpQ
+SUPABASE_URL=sb_publishable_1nKgthVR_t5jacez0SwCNQ_PcwGKgCe
+SUPABASE_ANON_KEY=sb_secret_piz1GNTf4YIjFn3Ssp_VNw_K5cgaRJ2
 ```
 
 Use the exact variable names expected by your project configuration.
